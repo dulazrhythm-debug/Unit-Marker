@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'Unit-Marker-Final-Project.zip'
+      - '**.zip'
       - '.github/workflows/build-apk.yml'
 
 jobs:
@@ -21,17 +21,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract Final Project
+      - name: Find and Extract Project ZIP
         run: |
-          echo "Checking ZIP file..."
-          ls -la
-          unzip -o Unit-Marker-Final-Project.zip -d extracted
-          echo "ZIP extracted successfully"
+          ZIP_FILE=$(find . -type f -iname "*.zip" ! -path "./.git/*" | head -n 1)
 
-      - name: Find Android project folder
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No ZIP file found in repository"
+            exit 1
+          fi
+
+          echo "Found ZIP: $ZIP_FILE"
+          mkdir -p extracted
+          unzip -o "$ZIP_FILE" -d extracted
+
+      - name: Find Android Project
         run: |
-          echo "Searching for Android project..."
-          find extracted -name settings.gradle -o -name settings.gradle.kts
+          PROJECT_FILE=$(find extracted \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: Android project not found"
+            find extracted -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "Project found: $PROJECT_FILE"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -40,19 +53,9 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          PROJECT_FILE=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1)
-
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: Android project not found in ZIP"
-            exit 1
-          fi
-
+          PROJECT_FILE=$(find extracted \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
-
-          echo "Building project: $PROJECT_DIR"
-
           cd "$PROJECT_DIR"
-
           gradle assembleDebug
 
       - name: Upload APK
