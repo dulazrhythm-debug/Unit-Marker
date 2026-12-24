@@ -23,9 +23,15 @@ jobs:
 
       - name: Extract Final Project
         run: |
-          rm -rf Unit-Marker-GitHub-Ready
-          unzip -o Unit-Marker-Final-Project.zip
+          echo "Checking ZIP file..."
           ls -la
+          unzip -o Unit-Marker-Final-Project.zip -d extracted
+          echo "ZIP extracted successfully"
+
+      - name: Find Android project folder
+        run: |
+          echo "Searching for Android project..."
+          find extracted -name settings.gradle -o -name settings.gradle.kts
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -33,12 +39,25 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Debug APK
-        working-directory: Unit-Marker-GitHub-Ready
-        run: gradle assembleDebug
+        run: |
+          PROJECT_FILE=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: Android project not found in ZIP"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
+          echo "Building project: $PROJECT_DIR"
+
+          cd "$PROJECT_DIR"
+
+          gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Unit-Marker-APK
-          path: Unit-Marker-GitHub-Ready/app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/**/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
